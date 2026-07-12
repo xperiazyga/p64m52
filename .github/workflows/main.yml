@@ -1,0 +1,34 @@
+name: Codzienna aktualizacja rezerwacji
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  run-script:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Pobranie plików z repozytorium
+        uses: actions/checkout@v3
+
+      - name: Instalacja środowiska Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+
+      - name: Instalacja wymaganych bibliotek
+        run: pip install -r requirements.txt
+
+      - name: Utworzenie pliku credentials.json z sekretów
+        env:
+          GCP_CREDENTIALS: ${{ secrets.GCP_CREDENTIALS }}
+        run: echo "$GCP_CREDENTIALS" > credentials.json
+
+      - name: Uruchomienie skryptu
+        env:
+          # Wstrzykiwanie bezpiecznych zmiennych
+          CITYSTAY_URL: ${{ secrets.CITYSTAY_URL }}
+          SPREADSHEET_ID: ${{ secrets.SPREADSHEET_ID }}
+        run: python p64m52city5.py
