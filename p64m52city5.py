@@ -37,29 +37,19 @@ apartments = soup.find_all('h2')
 tables = soup.find_all('table')
 
 for i, apartment in enumerate(apartments):
-    apt_letter = apartment.text.strip().split('.')[-1].strip()
+    # Pobieramy pełną nazwę z nagłówka (np. "LDZ Przędzalniana 64/52.A")
+    full_name = apartment.text.strip()
+    parts = full_name.split('.')
+    
+    # Rozdzielamy na nazwę zbiorczą i literę
+    main_sheet_name = parts[0].strip() # "LDZ Przędzalniana 64/52"
+    apt_letter = parts[-1].strip() if len(parts) > 1 else main_sheet_name # "A"
+
     table = tables[i]
-
-    print(f"\n--- Przetwarzanie apartamentu {apt_letter} ---")
-
-    try:
-        worksheet = sheet.worksheet(apt_letter)
-    except gspread.exceptions.WorksheetNotFound:
-        print(f"Nie znaleziono zakładki '{apt_letter}'. Tworzę nową...")
-        worksheet = sheet.add_worksheet(title=apt_letter, rows="100", cols="10")
-        worksheet.append_row(["#", "Check-in", "Checkout", "Nights", "Guest Name (Short)", "Brutto", "Miesiąc", "Rok"])
-
-    # --- 3. WERYFIKACJA DUPLIKATÓW I ZAPIS ---
-    existing_records = worksheet.get_all_records(
-        expected_headers=["#", "Check-in", "Checkout", "Nights", "Guest Name (Short)", "Brutto"])
-
-    existing_keys = set()
-    for row in existing_records:
-        key = f"{row.get('Check-in', '')}_{row.get('Checkout', '')}_{row.get('Guest Name (Short)', '')}"
-        existing_keys.add(key)
-
+    
+    # --- KROK 1. POBIERANIE DANYCH Z TABELI (robimy to raz) ---
     rows = table.find('tbody').find_all('tr')
-    new_rows_to_insert = []
+    all_extracted_rows = []
 
     for tr in rows:
         cols = tr.find_all(['th', 'td'])
@@ -90,16 +80,52 @@ for i, apartment in enumerate(apartments):
             except ValueError:
                 row_data.append("")
                 row_data.append("")
+                
+            # DODATKOWA KOLUMNA: Litera apartamentu 
+            # (kluczowe, by w zbiorczym arkuszu wiedzieć, co jest czym)
+            row_data.append(apt_letter)
 
-            unique_key = f"{check_in}_{checkout}_{guest_name}"
+            all_extracted_rows.append(row_data)
+
+    # --- KROK 2. ZAPIS DO DWÓCH ZAKŁADEK (Indywidualnej i Zbiorczej) ---
+    target_sheets = [apt_letter, main_sheet_name]
+
+    for target_name in target_sheets:
+        print(f"\n--- Przetwarzanie zakładki '{target_name}' ---")
+
+        try:
+            worksheet = sheet.worksheet(target_name)
+        except gspread.exceptions.WorksheetNotFound:
+            print(f"Nie znaleziono zakładki '{target_name}'. Tworzę nową...")
+            worksheet = sheet.add_worksheet(title=target_name, rows="100", cols="11")
+            # Nowy nagłówek uwzględnia kolumnę 'Apartament'
+            worksheet.append_row(["#", "Check-in", "Checkout", "Nights", "Guest Name (Short)", "Brutto", "Miesiąc", "Rok", "Apartament"])
+
+        # Weryfikacja duplikatów
+        existing_records = worksheet.get_all_records(
+            expected_headers=["#", "Check-in", "Checkout", "Nights", "Guest Name (Short)", "Brutto"])
+
+        existing_keys = set()
+        for row in existing_records:
+            # Rozszerzony klucz o literę apartamentu (dla bezpieczeństwa w zbiorczym arkuszu)
+            key = f"{row.get('Check-in', '')}_{row.get('Checkout', '')}_{row.get('Guest Name (Short)', '')}_{row.get('Apartament', apt_letter)}"
+            existing_keys.add(key)
+
+        new_rows_to_insert = []
+        for row_data in all_extracted_rows:
+            check_in = row_data[1]
+            checkout = row_data[2]
+            guest_name = row_data[4]
+            # Tworzymy unikalny klucz dla danej rezerwacji
+            unique_key = f"{check_in}_{checkout}_{guest_name}_{apt_letter}"
 
             if unique_key not in existing_keys:
                 new_rows_to_insert.append(row_data)
 
-    if new_rows_to_insert:
-        worksheet.append_rows(new_rows_to_insert, value_input_option="USER_ENTERED")
-        print(f"Dodano {len(new_rows_to_insert)} nowych rezerwacji do arkusza {apt_letter}.")
-    else:
-        print(f"Brak nowych rezerwacji dla apartamentu {apt_letter}. Wszystkie dane są aktualne.")
+        if new_rows_to_insert:
+            worksheet.append_rows(new_rows_to_insert, value_input_option="USER_ENTERED")
+            print(f"Dodano {len(new_rows_to_insert)} nowych rezerwacji do arkusza {target_name}.")
+        else:
+            print(f"Brak nowych rezerwacji dla zakładki {target_name}.")
 
 print("\nAktualizacja zakończona pomyślnie.")
