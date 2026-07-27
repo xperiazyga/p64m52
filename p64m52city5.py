@@ -101,15 +101,31 @@ for i, apartment in enumerate(apartments):
             # Nowy nagłówek uwzględnia kolumnę 'Apartament'
             worksheet.append_row(["#", "Check-in", "Checkout", "Nights", "Guest Name (Short)", "Brutto", "Miesiąc", "Rok", "Apartament"])
 
-        # Weryfikacja duplikatów
-        existing_records = worksheet.get_all_records(
-            expected_headers=["#", "Check-in", "Checkout", "Nights", "Guest Name (Short)", "Brutto"])
-
+       # --- Weryfikacja duplikatów (Bezpieczna metoda) ---
+        all_values = worksheet.get_all_values()
         existing_keys = set()
-        for row in existing_records:
-            # Rozszerzony klucz o literę apartamentu (dla bezpieczeństwa w zbiorczym arkuszu)
-            key = f"{row.get('Check-in', '')}_{row.get('Checkout', '')}_{row.get('Guest Name (Short)', '')}_{row.get('Apartament', apt_letter)}"
-            existing_keys.add(key)
+
+        if len(all_values) > 1:
+            # Pobieramy pierwszy wiersz jako nagłówki i usuwamy ewentualne ukryte spacje
+            headers = [str(h).strip() for h in all_values[0]]
+            header_map = {name: i for i, name in enumerate(headers)}
+
+            for row in all_values[1:]:
+                # Funkcja pomocnicza: pobiera wartość z komórki, jeśli kolumna istnieje
+                def get_val(col_name):
+                    idx = header_map.get(col_name)
+                    if idx is not None and idx < len(row):
+                        return str(row[idx]).strip()
+                    return ""
+
+                c_in = get_val("Check-in")
+                c_out = get_val("Checkout")
+                g_name = get_val("Guest Name (Short)")
+                # Jeśli wiersz nie ma wypełnionego apartamentu (starsze wpisy), przyjmujemy aktualną literę
+                apt = get_val("Apartament") or apt_letter
+
+                key = f"{c_in}_{c_out}_{g_name}_{apt}"
+                existing_keys.add(key)
 
         new_rows_to_insert = []
         for row_data in all_extracted_rows:
