@@ -37,7 +37,7 @@ apartments = soup.find_all('h2')
 tables = soup.find_all('table')
 
 for i, apartment in enumerate(apartments):
-    apt_letter = apartment.text.strip().split('.')[0]
+    apt_letter = apartment.text.strip().split('.')[-1].strip()
     table = tables[i]
 
     print(f"\n--- Przetwarzanie apartamentu {apt_letter} ---")
